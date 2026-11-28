@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (27 November 2026)
 
 - **Ask before you load:** new `review_perf_plan` tool. Before a load test it checks the request and `.qa-mcp/perf.yaml` and returns the questions a person has to answer, each with why it matters and the words or config that raised it. No LLM: the same plan always gets the same questions. Rules:
   - `slo`: no SLOs at all, an endpoint (from the scenario's flows or the request) no SLO covers, or an SLO without a latency target or an error rate;
