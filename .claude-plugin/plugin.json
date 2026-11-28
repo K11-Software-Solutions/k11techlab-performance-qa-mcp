@@ -1,6 +1,6 @@
 {
   "name": "performance-qa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Load and performance testing from Claude Code: your API flows as load scenarios (or your JMeter results), per-endpoint latency and SLOs, statistically significant regressions against a baseline, with guardrails and evidence for release decisions.",
   "author": {
     "name": "Kavita A. Jadhav",

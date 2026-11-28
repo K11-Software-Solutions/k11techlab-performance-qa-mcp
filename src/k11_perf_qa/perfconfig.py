@@ -14,6 +14,11 @@
       "*": { p95_ms: 800, error_rate: 0.01 }
     regression: { metric: p95, tolerance_pct: 10, min_delta_ms: 10, min_samples: 30, p_value: 0.01 }
     guardrails: { max_vus: 50, max_duration: 10m, max_rps: 200, abort_error_rate: 0.5, abort_min_requests: 50 }
+    plan:                              # where the numbers come from; read by review_perf_plan, not by the run
+      peak: "180 concurrent users at the 2025 sale peak (analytics)"
+      duration: "15 min at peak after a 2 min ramp"
+      test_data: "20k orders, 500 distinct customers"
+      environment_size: "staging: 2 app nodes; production: 8"
 
 Load is refused on an environment unless it is on a local host, its name looks like a test
 environment, or it sets ``allow_load: true`` in api-test.yaml. Environments named like production
@@ -112,13 +117,15 @@ def load(root: Path) -> PerfConfig:
     data: dict[str, Any] = {}
     if path.is_file():
         data = yaml.safe_load(path.read_text("utf8")) or {}
-    unknown = set(data) - {"environment", "engine", "profile", "scenarios", "slos", "regression", "guardrails"}
+    unknown = set(data) - {"environment", "engine", "profile", "scenarios", "slos", "regression", "guardrails", "plan"}
     if unknown:
         raise ValueError(f"{PERF_CONFIG}: unknown key(s) {sorted(unknown)}")
     engine = str(data.get("engine", "auto"))
     if engine not in ("auto", "k6", "builtin"):
         raise ValueError(f"{PERF_CONFIG}: engine must be auto, k6 or builtin")
     reg = {**DEFAULT_REGRESSION, **(data.get("regression") or {})}
+    if data.get("plan") is not None and not isinstance(data["plan"], dict):
+        raise ValueError(f"{PERF_CONFIG}: plan must be a mapping (peak, duration, test_data, environment_size)")
     if reg["metric"] not in METRICS:
         raise ValueError(f"{PERF_CONFIG}: regression.metric must be one of {list(METRICS)}")
     return PerfConfig(root=Path(root), environment=data.get("environment"), engine=engine,
@@ -164,10 +171,12 @@ def effective_rps(profile: Profile, guardrails: dict) -> float | None:
 
 
 def init_text() -> str:
+    # No SLO values and no plan notes: those are decisions for a person, not defaults (see review_perf_plan).
     return """# k11 Performance QA (https://github.com/K11-Software-Solutions/k11techlab-performance-qa-mcp)
 # Environments and auth come from .qa-mcp/api-test.yaml (k11 API Functional QA).
 environment: local
 engine: auto                 # k6 if installed, else the builtin engine
+# OPEN QUESTION: these are the tool's defaults. What peak load (users or rps), for how long, and where does it come from?
 profile: { vus: 5, duration: 30s, ramp_up: 5s, think_time_ms: 100 }
 
 scenarios:
@@ -175,10 +184,17 @@ scenarios:
     flows: []                # e.g. [tests/api/browse.yaml, { flow: tests/api/checkout.yaml, weight: 2 }]
                              # empty: every flow in tests/api
 
-slos:
-  "*": { p95_ms: 800, error_rate: 0.01 }
-  # "GET /orders/{id}": { p95_ms: 300, p99_ms: 800 }
+# OPEN QUESTION: which percentile, what target in ms and what error rate for each endpoint or journey?
+slos: {}
+  # "GET /orders/{id}": { p95_ms: 300, error_rate: 0.01 }
+  # "*": { p95_ms: 800, error_rate: 0.01 }
 
 regression: { metric: p95, tolerance_pct: 10, min_delta_ms: 10, min_samples: 30, p_value: 0.01 }
 guardrails: { max_vus: 50, max_duration: 10m, abort_error_rate: 0.5 }
+
+plan: {}                     # where the numbers come from; answers to review_perf_plan's questions
+  # peak: "..."              # source of the peak users or rps (analytics, forecast, contract)
+  # duration: "..."          # why this duration and ramp-up
+  # test_data: "..."         # data volume, distinct users or IDs
+  # environment_size: "..."  # this environment compared with production
 """

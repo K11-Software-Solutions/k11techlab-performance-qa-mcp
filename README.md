@@ -11,6 +11,7 @@
 Most load-testing tools give you numbers. This one gives you **evidence**: per-endpoint latency against your SLOs, and regressions against a baseline that are **statistically significant**, so a noisy run doesn't block a release and a real slowdown doesn't slip through. The report feeds straight into the [k11 Release Gate](https://github.com/K11-Software-Solutions/k11techlab-release-gate-mcp).
 
 - **Your API tests become load scenarios.** Scenarios reuse the user-story flows from [k11 API Functional QA](https://github.com/K11-Software-Solutions/k11techlab-api-functional-qa-mcp) (`tests/api/*.yaml`): chained calls, saved IDs, fixtures and auth. No second set of scripts to maintain.
+- **Asks before it loads.** `review_perf_plan` checks the plan first and asks what a person must decide: SLOs per endpoint, the peak load and where that number comes from, duration and ramp-up, test data, and how the environment compares with production. Deterministic (no LLM); `/perf-check` stops for answers instead of running on defaults, and never invents an SLO.
 - **Per-endpoint metrics:** p50, p90, p95, p99, max, error rate, 5xx count and throughput for every `METHOD /path/{param}`.
 - **SLOs** per endpoint or pattern (`p95_ms`, `p99_ms`, `error_rate`, `min_rps`, …).
 - **Regressions that mean something:** slower than the baseline by more than a tolerance **and** a minimum number of milliseconds **and** significant (one-sided Mann-Whitney U test).
@@ -59,11 +60,17 @@ scenarios:
 
 slos:
   "GET /orders/{id}": { p95_ms: 250, error_rate: 0.01 }
-  "POST /orders":     { p95_ms: 600 }
+  "POST /orders":     { p95_ms: 600, error_rate: 0.01 }
   "*":                { p95_ms: 800, error_rate: 0.02 }
 
 regression: { metric: p95, tolerance_pct: 10, min_delta_ms: 10, min_samples: 30, p_value: 0.01 }
 guardrails: { max_vus: 50, max_duration: 10m, max_rps: 200, abort_error_rate: 0.5 }
+
+plan:                                # where the numbers come from (read by review_perf_plan, not by the run)
+  peak: "180 concurrent users at the 2025 sale peak, from production analytics"
+  duration: "15 min at peak after a 2 min ramp"
+  test_data: "20k orders, 500 distinct customers from fixtures/customers.csv"
+  environment_size: "staging: 2 app nodes, db.r6.large; production: 8 nodes, db.r6.2xlarge"
 ```
 
 Each virtual user runs a flow's fixtures once, then repeats: pick a flow by weight, run its HTTP steps in order (IDs saved by one step feed the next), run its cleanup, think, repeat. Database checks are skipped under load; they check correctness, not speed, and still run in your functional tests.
@@ -108,6 +115,7 @@ A rise in the error rate of more than 1 percentage point is reported separately.
 
 | Tool | What it does |
 |---|---|
+| `review_perf_plan` | Questions to answer before a load test (SLOs, peak load and its source, duration, test data, environment size); `ready` when there are none |
 | `perf_config` | Environments (and whether load is allowed, and why), scenarios and their flows, SLOs, guardrails, the engine that will run, saved baselines |
 | `run_load_test` | Run a scenario; returns the verdict, findings, per-endpoint latency and the baseline comparison; writes the report |
 | `save_baseline` | Save the last completed run (or a fresh run) as the baseline |

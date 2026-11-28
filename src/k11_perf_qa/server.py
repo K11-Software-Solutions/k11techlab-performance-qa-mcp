@@ -37,7 +37,9 @@ def create_server() -> FastMCP:
         instructions=(
             "Load and performance testing that produces release evidence. Scenarios reuse k11 API Functional QA flows "
             "(tests/api/*.yaml) as realistic traffic; environments and auth come from .qa-mcp/api-test.yaml; SLOs, "
-            "scenarios and guardrails from .qa-mcp/perf.yaml. Start with perf_config. run_load_test measures latency "
+            "scenarios and guardrails from .qa-mcp/perf.yaml. Start with perf_config, then review_perf_plan: if it returns "
+            "questions, show them to the user and wait for answers instead of running on defaults; never invent an SLO. "
+            "run_load_test measures latency "
             "percentiles, errors and throughput per endpoint, checks SLOs and compares with the saved baseline; a "
             "regression needs to exceed the tolerance, a minimum number of ms AND be statistically significant. "
             "Save a baseline from main (or a trusted release) with save_baseline. Load is refused on production-like "
@@ -77,6 +79,38 @@ def create_server() -> FastMCP:
                 "regression": perf.regression, "guardrails": perf.guardrails,
                 "engine": {"configured": perf.engine, "k6": find_k6(), "would_use": "k6" if perf.engine != "builtin" and find_k6() else "builtin"},
                 "baselines": sorted(p.name for p in base_dir.glob("*.json")) if base_dir.is_dir() else []}
+
+    @mcp.tool(title="Review performance plan")
+    def review_perf_plan(request: str = "", scenario: Optional[str] = None) -> dict:
+        """Call before the first load test of a new or changed plan. Checks the request (what the user asked for, in
+        their words) and .qa-mcp/perf.yaml for the decisions a load test needs a person to make: SLOs per endpoint
+        (percentile, ms, error rate), the peak load and where it comes from, duration and ramp-up, test data, and the
+        environment's size relative to production. Deterministic (no LLM). Returns {ready, questions, assumptions,
+        next}; each question has kind, question, why and, where it applies, quote. If ready is false, show the
+        questions to the user and stop until they answer; never fill the gaps with guesses."""
+        import yaml
+
+        from .clarify import review
+        from .engine import endpoint_key, resolve_scenario
+
+        root = project_root()
+        p = root / perfconfig.PERF_CONFIG
+        raw = (yaml.safe_load(p.read_text("utf8")) or {}) if p.is_file() else None
+        endpoints: list[str] = []
+        try:
+            from k11_api_qa import config as api_config
+
+            perf = perfconfig.load(root)
+            _, sc = perf.scenario(scenario)
+            for f in resolve_scenario(api_config.load(root), sc):
+                endpoints += [endpoint_key(s) for s in f.flow["steps"] if s.get("call")]
+        except (ValueError, OSError):
+            pass  # no flows yet: the SLO question is asked without an endpoint list
+        out = review(request, raw, scenario, endpoints)
+        if raw is None:
+            out["assumptions"].insert(0, f"There is no {perfconfig.PERF_CONFIG} yet; init_perf_config writes a starter "
+                                         "with these questions as OPEN QUESTION comments.")
+        return out
 
     @mcp.tool(title="Run load test")
     def run_load_test(scenario: Optional[str] = None, environment: Optional[str] = None, vus: Optional[int] = None,
