@@ -15,3 +15,9 @@ slos:
 
 regression: { metric: p95, tolerance_pct: 15, min_delta_ms: 15, min_samples: 30, p_value: 0.01 }
 guardrails: { max_vus: 20, max_duration: 2m, abort_error_rate: 0.5, abort_min_requests: 40 }
+
+plan:                         # where the numbers come from (read by review_perf_plan)
+  peak: "Demo only: 4 users keep a laptop run under 10 seconds; a real project puts its analytics peak here"
+  duration: "8s after a 1s ramp, enough for 30+ samples per endpoint in CI"
+  test_data: "Each virtual user creates its own customer and orders (the customer fixture), so no two users share IDs"
+  environment_size: "The demo shop runs in-process on one machine; it says nothing about production capacity"
