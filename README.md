@@ -45,7 +45,7 @@ Or as an MCP server in any client:
 
 > All K11 QA tools keep their settings, baselines and reports in `.qa-mcp/`. [What each file is for, and what to commit](https://github.com/K11-Software-Solutions/k11techlab-release-gate-mcp/blob/main/docs/qa-mcp-folder.md).
 >
-> 📖 The free K11 QA manual, *Release Readiness Agent: Shipping with Evidence*, covers this in [Chapter 12: Performance](https://k11-software-solutions.github.io/k11techlab-qa-manual/part2/12-performance/).
+> 📖 The free K11 QA manual, *Release Readiness Agent: Shipping with Evidence*, covers this in [Chapter 12: Performance](https://k11-software-solutions.github.io/k11techlab-release-readiness-book/part2/12-performance/).
 
 Environments and auth come from `.qa-mcp/api-test.yaml` (shared with API Functional QA). Load settings live in `.qa-mcp/perf.yaml`:
 
